@@ -1,0 +1,408 @@
+@page "/accounts"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Interfaces
+@attribute [Authorize]
+@inject IAccountRepository AccountRepository
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Accounts - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1>
+                    <i class="fas fa-credit-card me-2"></i>
+                    Accounts
+                </h1>
+                <button class="btn btn-primary" @onclick="ShowAddAccountModal">
+                    <i class="fas fa-plus me-2"></i>Add Account
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Account Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-4">
+                <div class="card border-left-primary shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                    Total Balance
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalBalance.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-wallet fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-left-success shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                    Active Accounts
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @activeAccountsCount
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-check-circle fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="card border-left-info shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                    Total Accounts
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @accounts.Count
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-credit-card fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Accounts Grid -->
+        <div class="row">
+            @foreach (var account in accounts)
+            {
+                <div class="col-lg-4 col-md-6 mb-4">
+                    <div class="card shadow h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div>
+                                    <h5 class="card-title mb-1">@account.Name</h5>
+                                    <span class="badge @GetAccountTypeBadgeClass(account.Type)">@account.Type</span>
+                                </div>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        <i class="fas fa-ellipsis-v"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="#" @onclick="() => EditAccount(account)"><i class="fas fa-edit me-2"></i>Edit</a></li>
+                                        <li><a class="dropdown-item" href="#" @onclick="() => ToggleAccountStatus(account)"><i class="fas fa-@(account.IsActive ? "pause" : "play") me-2"></i>@(account.IsActive ? "Deactivate" : "Activate")</a></li>
+                                        <li><hr class="dropdown-divider"></li>
+                                        <li><a class="dropdown-item text-danger" href="#" @onclick="() => DeleteAccount(account)"><i class="fas fa-trash me-2"></i>Delete</a></li>
+                                    </ul>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-3">
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted">Balance:</span>
+                                    <span class="h5 mb-0 @(account.Balance >= 0 ? "text-success" : "text-danger")">
+                                        @account.Balance.ToString("C")
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between">
+                                    <span class="text-muted">Currency:</span>
+                                    <span>@account.Currency</span>
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrEmpty(account.Description))
+                            {
+                                <p class="card-text text-muted small">@account.Description</p>
+                            }
+
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">
+                                    Created: @account.CreatedAt.ToString("MMM dd, yyyy")
+                                </small>
+                                <span class="badge @(account.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(account.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (!accounts.Any())
+            {
+                <div class="col-12">
+                    <div class="text-center py-5">
+                        <i class="fas fa-credit-card fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No accounts found</h5>
+                        <p class="text-muted">Start by adding your first account</p>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Account Modal -->
+@if (showModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        @(editingAccount == null ? "Add Account" : "Edit Account")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="accountForm" OnValidSubmit="SaveAccount">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label">Account Name *</label>
+                            <InputText class="form-control" @bind-Value="accountForm.Name" />
+                            <ValidationMessage For="@(() => accountForm.Name)" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="accountForm.Description" />
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Account Type *</label>
+                                <InputSelect class="form-select" @bind-Value="accountForm.Type">
+                                    @foreach (AccountType type in Enum.GetValues<AccountType>())
+                                    {
+                                        <option value="@type">@type</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => accountForm.Type)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Currency *</label>
+                                <InputSelect class="form-select" @bind-Value="accountForm.Currency">
+                                    <option value="USD">USD</option>
+                                    <option value="EUR">EUR</option>
+                                    <option value="GBP">GBP</option>
+                                    <option value="CAD">CAD</option>
+                                    <option value="AUD">AUD</option>
+                                    <option value="JPY">JPY</option>
+                                </InputSelect>
+                                <ValidationMessage For="@(() => accountForm.Currency)" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Initial Balance *</label>
+                            <InputNumber class="form-control" @bind-Value="accountForm.Balance" />
+                            <ValidationMessage For="@(() => accountForm.Balance)" />
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">
+                                @(editingAccount == null ? "Add Account" : "Update Account")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private bool showModal = false;
+    private List<Account> accounts = new();
+    private Account? editingAccount = null;
+    private AccountForm accountForm = new();
+    private decimal totalBalance;
+    private int activeAccountsCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                accounts = (await AccountRepository.GetByUserIdAsync(user.Id)).ToList();
+                totalBalance = await AccountRepository.GetTotalBalanceByUserIdAsync(user.Id);
+                activeAccountsCount = accounts.Count(a => a.IsActive);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ShowAddAccountModal()
+    {
+        editingAccount = null;
+        accountForm = new AccountForm
+        {
+            Currency = "USD",
+            Balance = 0,
+            IsActive = true
+        };
+        showModal = true;
+    }
+
+    private void EditAccount(Account account)
+    {
+        editingAccount = account;
+        accountForm = new AccountForm
+        {
+            Id = account.Id,
+            Name = account.Name,
+            Description = account.Description,
+            Type = account.Type,
+            Currency = account.Currency,
+            Balance = account.Balance,
+            IsActive = account.IsActive
+        };
+        showModal = true;
+    }
+
+    private async Task SaveAccount()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user == null) return;
+
+            if (editingAccount == null)
+            {
+                // Add new account
+                var newAccount = new Account
+                {
+                    Name = accountForm.Name,
+                    Description = accountForm.Description,
+                    Type = accountForm.Type,
+                    Currency = accountForm.Currency,
+                    Balance = accountForm.Balance,
+                    IsActive = accountForm.IsActive,
+                    UserId = user.Id
+                };
+
+                await AccountRepository.AddAsync(newAccount);
+            }
+            else
+            {
+                // Update existing account
+                editingAccount.Name = accountForm.Name;
+                editingAccount.Description = accountForm.Description;
+                editingAccount.Type = accountForm.Type;
+                editingAccount.Currency = accountForm.Currency;
+                editingAccount.Balance = accountForm.Balance;
+                editingAccount.IsActive = accountForm.IsActive;
+                editingAccount.UpdatedAt = DateTime.UtcNow;
+
+                await AccountRepository.UpdateAsync(editingAccount);
+            }
+
+            await LoadData();
+            CloseModal();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving account: {ex.Message}");
+        }
+    }
+
+    private async Task ToggleAccountStatus(Account account)
+    {
+        try
+        {
+            account.IsActive = !account.IsActive;
+            account.UpdatedAt = DateTime.UtcNow;
+            await AccountRepository.UpdateAsync(account);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error toggling account status: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteAccount(Account account)
+    {
+        try
+        {
+            await AccountRepository.DeleteAsync(account);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error deleting account: {ex.Message}");
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingAccount = null;
+        accountForm = new();
+    }
+
+    private string GetAccountTypeBadgeClass(AccountType type)
+    {
+        return type switch
+        {
+            AccountType.Checking => "bg-primary",
+            AccountType.Savings => "bg-success",
+            AccountType.CreditCard => "bg-warning",
+            AccountType.Investment => "bg-info",
+            AccountType.Cash => "bg-secondary",
+            AccountType.Loan => "bg-danger",
+            AccountType.Mortgage => "bg-dark",
+            _ => "bg-light text-dark"
+        };
+    }
+
+    public class AccountForm
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public AccountType Type { get; set; }
+        public string Currency { get; set; } = "USD";
+        public decimal Balance { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

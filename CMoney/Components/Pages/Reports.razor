@@ -1,0 +1,382 @@
+@page "/reports"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Services
+@attribute [Authorize]
+@inject IFinanceService FinanceService
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Reports - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4">
+                <i class="fas fa-chart-bar me-2"></i>
+                Reports & Analytics
+            </h1>
+        </div>
+    </div>
+
+    <!-- Date Range Selector -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <label class="form-label">Report Period</label>
+                            <select class="form-select" @onchange="OnPeriodChanged">
+                                <option value="7">Last 7 days</option>
+                                <option value="30">Last 30 days</option>
+                                <option value="90">Last 90 days</option>
+                                <option value="365">Last year</option>
+                                <option value="0">Custom</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3" style="display: @(selectedPeriod == 0 ? "block" : "none")">
+                            <label class="form-label">Start Date</label>
+                            <input type="date" class="form-control" @bind="startDate" />
+                        </div>
+                        <div class="col-md-3" style="display: @(selectedPeriod == 0 ? "block" : "none")">
+                            <label class="form-label">End Date</label>
+                            <input type="date" class="form-control" @bind="endDate" />
+                        </div>
+                        <div class="col-md-3 d-flex align-items-end">
+                            <button class="btn btn-primary" @onclick="LoadReportData">
+                                <i class="fas fa-sync me-2"></i>Generate Report
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card border-left-success shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                    Total Income
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalIncome.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-arrow-up fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-danger shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">
+                                    Total Expenses
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalExpenses.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-arrow-down fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-info shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                    Net Income
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800 @(netIncome >= 0 ? "text-success" : "text-danger")">
+                                    @netIncome.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-chart-line fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-warning shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                    Savings Rate
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @savingsRate.ToString("F1")%
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-piggy-bank fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="row mb-4">
+            <!-- Expenses by Category -->
+            <div class="col-lg-6 mb-4">
+                <div class="card shadow">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Expenses by Category</h6>
+                    </div>
+                    <div class="card-body">
+                        @if (expensesByCategory.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Category</th>
+                                            <th>Amount</th>
+                                            <th>Percentage</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in expensesByCategory.OrderByDescending(x => x.Value))
+                                        {
+                                            var percentage = totalExpenses > 0 ? (item.Value / totalExpenses * 100) : 0;
+                                            <tr>
+                                                <td>@item.Key</td>
+                                                <td>@item.Value.ToString("C")</td>
+                                                <td>
+                                                    <div class="progress" style="height: 20px;">
+                                                        <div class="progress-bar bg-danger" style="width: @percentage%">
+                                                            @percentage.ToString("F1")%
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No expense data available for the selected period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Income by Category -->
+            <div class="col-lg-6 mb-4">
+                <div class="card shadow">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Income by Category</h6>
+                    </div>
+                    <div class="card-body">
+                        @if (incomeByCategory.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Category</th>
+                                            <th>Amount</th>
+                                            <th>Percentage</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var item in incomeByCategory.OrderByDescending(x => x.Value))
+                                        {
+                                            var percentage = totalIncome > 0 ? (item.Value / totalIncome * 100) : 0;
+                                            <tr>
+                                                <td>@item.Key</td>
+                                                <td>@item.Value.ToString("C")</td>
+                                                <td>
+                                                    <div class="progress" style="height: 20px;">
+                                                        <div class="progress-bar bg-success" style="width: @percentage%">
+                                                            @percentage.ToString("F1")%
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No income data available for the selected period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Monthly Trend -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-header py-3">
+                        <h6 class="m-0 font-weight-bold text-primary">Monthly Trend</h6>
+                    </div>
+                    <div class="card-body">
+                        @if (monthlyTrend.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Month</th>
+                                            <th>Income</th>
+                                            <th>Expenses</th>
+                                            <th>Net</th>
+                                            <th>Savings Rate</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var month in monthlyTrend.OrderByDescending(x => x.Key))
+                                        {
+                                            var net = month.Value.Income - month.Value.Expenses;
+                                            var savingsRate = month.Value.Income > 0 ? (net / month.Value.Income * 100) : 0;
+                                            <tr>
+                                                <td><strong>@month.Key</strong></td>
+                                                <td class="text-success">@month.Value.Income.ToString("C")</td>
+                                                <td class="text-danger">@month.Value.Expenses.ToString("C")</td>
+                                                <td class="@(net >= 0 ? "text-success" : "text-danger")">@net.ToString("C")</td>
+                                                <td class="@(savingsRate >= 0 ? "text-success" : "text-danger")">@savingsRate.ToString("F1")%</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No trend data available for the selected period.</p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool isLoading = false;
+    private int selectedPeriod = 30;
+    private DateTime startDate = DateTime.Now.AddDays(-30);
+    private DateTime endDate = DateTime.Now;
+    
+    private decimal totalIncome;
+    private decimal totalExpenses;
+    private decimal netIncome;
+    private decimal savingsRate;
+    private Dictionary<string, decimal> expensesByCategory = new();
+    private Dictionary<string, decimal> incomeByCategory = new();
+    private Dictionary<string, (decimal Income, decimal Expenses)> monthlyTrend = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadReportData();
+    }
+
+    private void OnPeriodChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int days))
+        {
+            selectedPeriod = days;
+            if (days > 0)
+            {
+                endDate = DateTime.Now;
+                startDate = DateTime.Now.AddDays(-days);
+            }
+        }
+    }
+
+    private async Task LoadReportData()
+    {
+        isLoading = true;
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                // Load data for the selected period
+                totalIncome = await FinanceService.GetTotalIncomeByUserIdAsync(user.Id, startDate, endDate);
+                totalExpenses = await FinanceService.GetTotalExpensesByUserIdAsync(user.Id, startDate, endDate);
+                
+                expensesByCategory = await FinanceService.GetExpensesByCategoryAsync(user.Id, startDate, endDate);
+                incomeByCategory = await FinanceService.GetIncomeByCategoryAsync(user.Id, startDate, endDate);
+                
+                netIncome = totalIncome - totalExpenses;
+                savingsRate = totalIncome > 0 ? (netIncome / totalIncome * 100) : 0;
+                
+                // Calculate monthly trend
+                await CalculateMonthlyTrend(user.Id);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading report data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task CalculateMonthlyTrend(string userId)
+    {
+        monthlyTrend.Clear();
+        
+        // Get transactions for the period
+        var transactions = await FinanceService.GetTransactionsByDateRangeAsync(userId, startDate, endDate);
+        
+        // Group by month
+        var monthlyData = transactions
+            .GroupBy(t => new { t.Date.Year, t.Date.Month })
+            .ToDictionary(
+                g => $"{g.Key.Year}-{g.Key.Month:D2}",
+                g => new
+                {
+                    Income = g.Where(t => t.Type == TransactionType.Income).Sum(t => t.Amount),
+                    Expenses = g.Where(t => t.Type == TransactionType.Expense).Sum(t => t.Amount)
+                }
+            );
+
+        foreach (var month in monthlyData)
+        {
+            monthlyTrend[month.Key] = (month.Value.Income, month.Value.Expenses);
+        }
+    }
+}

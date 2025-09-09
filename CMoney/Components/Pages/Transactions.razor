@@ -1,0 +1,461 @@
+@page "/transactions"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Interfaces
+@attribute [Authorize]
+@inject ITransactionRepository TransactionRepository
+@inject IAccountRepository AccountRepository
+@inject ICategoryRepository CategoryRepository
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Transactions - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1>
+                    <i class="fas fa-exchange-alt me-2"></i>
+                    Transactions
+                </h1>
+                <button class="btn btn-primary" @onclick="ShowAddTransactionModal">
+                    <i class="fas fa-plus me-2"></i>Add Transaction
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Filters -->
+        <div class="row mb-4">
+            <div class="col-12">
+                <div class="card">
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <label class="form-label">Account</label>
+                                <select class="form-select" @bind="selectedAccountId">
+                                    <option value="">All Accounts</option>
+                                    @foreach (var account in accounts)
+                                    {
+                                        <option value="@account.Id">@account.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Category</label>
+                                <select class="form-select" @bind="selectedCategoryId">
+                                    <option value="">All Categories</option>
+                                    @foreach (var category in categories)
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Type</label>
+                                <select class="form-select" @bind="selectedType">
+                                    <option value="">All Types</option>
+                                    <option value="@TransactionType.Income">Income</option>
+                                    <option value="@TransactionType.Expense">Expense</option>
+                                    <option value="@TransactionType.Transfer">Transfer</option>
+                                </select>
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label">Date Range</label>
+                                <select class="form-select" @onchange="OnDateRangeChanged">
+                                    <option value="7">Last 7 days</option>
+                                    <option value="30">Last 30 days</option>
+                                    <option value="90">Last 90 days</option>
+                                    <option value="365">Last year</option>
+                                    <option value="0">All time</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="row mt-3">
+                            <div class="col-12">
+                                <button class="btn btn-secondary" @onclick="ApplyFilters">
+                                    <i class="fas fa-filter me-2"></i>Apply Filters
+                                </button>
+                                <button class="btn btn-outline-secondary ms-2" @onclick="ClearFilters">
+                                    <i class="fas fa-times me-2"></i>Clear Filters
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Transactions Table -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-body">
+                        @if (filteredTransactions.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Description</th>
+                                            <th>Account</th>
+                                            <th>Category</th>
+                                            <th>Type</th>
+                                            <th>Amount</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var transaction in filteredTransactions)
+                                        {
+                                            <tr>
+                                                <td>@transaction.Date.ToString("MMM dd, yyyy")</td>
+                                                <td>@transaction.Description</td>
+                                                <td>@transaction.Account.Name</td>
+                                                <td>
+                                                    <span class="badge" style="background-color: @transaction.Category.Color">
+                                                        @transaction.Category.Name
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span class="badge @(GetTypeBadgeClass(transaction.Type))">
+                                                        @transaction.Type
+                                                    </span>
+                                                </td>
+                                                <td class="@(transaction.Type == TransactionType.Income ? "text-success" : "text-danger")">
+                                                    @(transaction.Type == TransactionType.Income ? "+" : "-")@transaction.Amount.ToString("C")
+                                                </td>
+                                                <td>
+                                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => EditTransaction(transaction)">
+                                                        <i class="fas fa-edit"></i>
+                                                    </button>
+                                                    <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteTransaction(transaction)">
+                                                        <i class="fas fa-trash"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-5">
+                                <i class="fas fa-receipt fa-3x text-muted mb-3"></i>
+                                <h5 class="text-muted">No transactions found</h5>
+                                <p class="text-muted">Start by adding your first transaction</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Transaction Modal -->
+@if (showModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        @(editingTransaction == null ? "Add Transaction" : "Edit Transaction")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="transactionForm" OnValidSubmit="SaveTransaction">
+                        <DataAnnotationsValidator />
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Description *</label>
+                                <InputText class="form-control" @bind-Value="transactionForm.Description" />
+                                <ValidationMessage For="@(() => transactionForm.Description)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Amount *</label>
+                                <InputNumber class="form-control" @bind-Value="transactionForm.Amount" />
+                                <ValidationMessage For="@(() => transactionForm.Amount)" />
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Date *</label>
+                                <InputDate class="form-control" @bind-Value="transactionForm.Date" />
+                                <ValidationMessage For="@(() => transactionForm.Date)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Type *</label>
+                                <InputSelect class="form-select" @bind-Value="transactionForm.Type">
+                                    <option value="@TransactionType.Income">Income</option>
+                                    <option value="@TransactionType.Expense">Expense</option>
+                                    <option value="@TransactionType.Transfer">Transfer</option>
+                                </InputSelect>
+                                <ValidationMessage For="@(() => transactionForm.Type)" />
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Account *</label>
+                                <InputSelect class="form-select" @bind-Value="transactionForm.AccountId">
+                                    @foreach (var account in accounts)
+                                    {
+                                        <option value="@account.Id">@account.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => transactionForm.AccountId)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Category *</label>
+                                <InputSelect class="form-select" @bind-Value="transactionForm.CategoryId">
+                                    @foreach (var category in categories.Where(c => 
+                                        (transactionForm.Type == TransactionType.Income && c.Type == CategoryType.Income) ||
+                                        (transactionForm.Type == TransactionType.Expense && c.Type == CategoryType.Expense)))
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => transactionForm.CategoryId)" />
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-12 mb-3">
+                                <label class="form-label">Notes</label>
+                                <InputTextArea class="form-control" rows="3" @bind-Value="transactionForm.Notes" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">
+                                @(editingTransaction == null ? "Add Transaction" : "Update Transaction")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private bool showModal = false;
+    private List<Transaction> transactions = new();
+    private List<Transaction> filteredTransactions = new();
+    private List<Account> accounts = new();
+    private List<Category> categories = new();
+    private Transaction? editingTransaction = null;
+    private TransactionForm transactionForm = new();
+
+    // Filter properties
+    private int? selectedAccountId;
+    private int? selectedCategoryId;
+    private TransactionType? selectedType;
+    private int selectedDateRange = 30;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                transactions = (await TransactionRepository.GetByUserIdAsync(user.Id)).ToList();
+                accounts = (await AccountRepository.GetByUserIdAsync(user.Id)).ToList();
+                categories = (await CategoryRepository.GetByUserIdAsync(user.Id)).ToList();
+                
+                ApplyFilters();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ApplyFilters()
+    {
+        filteredTransactions = transactions.ToList();
+
+        if (selectedAccountId.HasValue)
+            filteredTransactions = filteredTransactions.Where(t => t.AccountId == selectedAccountId.Value).ToList();
+
+        if (selectedCategoryId.HasValue)
+            filteredTransactions = filteredTransactions.Where(t => t.CategoryId == selectedCategoryId.Value).ToList();
+
+        if (selectedType.HasValue)
+            filteredTransactions = filteredTransactions.Where(t => t.Type == selectedType.Value).ToList();
+
+        if (selectedDateRange > 0)
+        {
+            var startDate = DateTime.Now.AddDays(-selectedDateRange);
+            filteredTransactions = filteredTransactions.Where(t => t.Date >= startDate).ToList();
+        }
+
+        filteredTransactions = filteredTransactions.OrderByDescending(t => t.Date).ToList();
+    }
+
+    private void ClearFilters()
+    {
+        selectedAccountId = null;
+        selectedCategoryId = null;
+        selectedType = null;
+        selectedDateRange = 30;
+        ApplyFilters();
+    }
+
+    private void OnDateRangeChanged(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out int days))
+        {
+            selectedDateRange = days;
+        }
+    }
+
+    private void ShowAddTransactionModal()
+    {
+        editingTransaction = null;
+        transactionForm = new TransactionForm
+        {
+            Date = DateTime.Now,
+            Type = TransactionType.Expense
+        };
+        showModal = true;
+    }
+
+    private void EditTransaction(Transaction transaction)
+    {
+        editingTransaction = transaction;
+        transactionForm = new TransactionForm
+        {
+            Id = transaction.Id,
+            Description = transaction.Description,
+            Amount = transaction.Amount,
+            Date = transaction.Date,
+            Type = transaction.Type,
+            AccountId = transaction.AccountId,
+            CategoryId = transaction.CategoryId,
+            Notes = transaction.Notes
+        };
+        showModal = true;
+    }
+
+    private async Task SaveTransaction()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user == null) return;
+
+            if (editingTransaction == null)
+            {
+                // Add new transaction
+                var newTransaction = new Transaction
+                {
+                    Description = transactionForm.Description,
+                    Amount = transactionForm.Amount,
+                    Date = transactionForm.Date,
+                    Type = transactionForm.Type,
+                    AccountId = transactionForm.AccountId,
+                    CategoryId = transactionForm.CategoryId,
+                    Notes = transactionForm.Notes,
+                    UserId = user.Id
+                };
+
+                await TransactionRepository.AddAsync(newTransaction);
+            }
+            else
+            {
+                // Update existing transaction
+                editingTransaction.Description = transactionForm.Description;
+                editingTransaction.Amount = transactionForm.Amount;
+                editingTransaction.Date = transactionForm.Date;
+                editingTransaction.Type = transactionForm.Type;
+                editingTransaction.AccountId = transactionForm.AccountId;
+                editingTransaction.CategoryId = transactionForm.CategoryId;
+                editingTransaction.Notes = transactionForm.Notes;
+                editingTransaction.UpdatedAt = DateTime.UtcNow;
+
+                await TransactionRepository.UpdateAsync(editingTransaction);
+            }
+
+            await LoadData();
+            CloseModal();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving transaction: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteTransaction(Transaction transaction)
+    {
+        try
+        {
+            await TransactionRepository.DeleteAsync(transaction);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error deleting transaction: {ex.Message}");
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingTransaction = null;
+        transactionForm = new();
+    }
+
+    private string GetTypeBadgeClass(TransactionType type)
+    {
+        return type switch
+        {
+            TransactionType.Income => "bg-success",
+            TransactionType.Expense => "bg-danger",
+            TransactionType.Transfer => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+
+    public class TransactionForm
+    {
+        public int Id { get; set; }
+        public string Description { get; set; } = string.Empty;
+        public decimal Amount { get; set; }
+        public DateTime Date { get; set; } = DateTime.Now;
+        public TransactionType Type { get; set; }
+        public int AccountId { get; set; }
+        public int CategoryId { get; set; }
+        public string? Notes { get; set; }
+    }
+}

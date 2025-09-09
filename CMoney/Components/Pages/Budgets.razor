@@ -1,0 +1,513 @@
+@page "/budgets"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Interfaces
+@attribute [Authorize]
+@inject IBudgetRepository BudgetRepository
+@inject ICategoryRepository CategoryRepository
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Budgets - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1>
+                    <i class="fas fa-chart-pie me-2"></i>
+                    Budgets
+                </h1>
+                <button class="btn btn-primary" @onclick="ShowAddBudgetModal">
+                    <i class="fas fa-plus me-2"></i>Create Budget
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Budget Summary Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card border-left-primary shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                    Total Budget
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalBudgetAmount.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-chart-pie fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-success shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                    Total Spent
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalSpentAmount.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-money-bill-wave fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-info shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                    Remaining
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @remainingAmount.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-piggy-bank fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card border-left-warning shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                                    Active Budgets
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @activeBudgetsCount
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-check-circle fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Budgets List -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card shadow">
+                    <div class="card-body">
+                        @if (budgets.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-hover">
+                                    <thead>
+                                        <tr>
+                                            <th>Budget Name</th>
+                                            <th>Category</th>
+                                            <th>Period</th>
+                                            <th>Budget Amount</th>
+                                            <th>Spent</th>
+                                            <th>Remaining</th>
+                                            <th>Progress</th>
+                                            <th>Status</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var budget in budgets)
+                                        {
+                                            var progressPercentage = budget.Amount > 0 ? (budget.SpentAmount / budget.Amount * 100) : 0;
+                                            var remaining = budget.Amount - budget.SpentAmount;
+                                            var isOverBudget = budget.SpentAmount > budget.Amount;
+                                            
+                                            <tr>
+                                                <td>
+                                                    <strong>@budget.Name</strong>
+                                                    @if (!string.IsNullOrEmpty(budget.Description))
+                                                    {
+                                                        <br><small class="text-muted">@budget.Description</small>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    @if (budget.Category != null)
+                                                    {
+                                                        <span class="badge" style="background-color: @budget.Category.Color">
+                                                            @budget.Category.Name
+                                                        </span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-secondary">Overall</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <span class="badge bg-info">@budget.Period</span>
+                                                    <br><small class="text-muted">
+                                                        @budget.StartDate.ToString("MMM dd") - @budget.EndDate.ToString("MMM dd, yyyy")
+                                                    </small>
+                                                </td>
+                                                <td class="font-weight-bold">@budget.Amount.ToString("C")</td>
+                                                <td class="@(isOverBudget ? "text-danger" : "text-success")">
+                                                    @budget.SpentAmount.ToString("C")
+                                                </td>
+                                                <td class="@(remaining < 0 ? "text-danger" : "text-success")">
+                                                    @remaining.ToString("C")
+                                                </td>
+                                                <td>
+                                                    <div class="progress" style="height: 20px;">
+                                                        <div class="progress-bar @(isOverBudget ? "bg-danger" : progressPercentage > 80 ? "bg-warning" : "bg-success")" 
+                                                             role="progressbar" 
+                                                             style="width: @(Math.Min(progressPercentage, 100))%">
+                                                            @progressPercentage.ToString("F1")%
+                                                        </div>
+                                                    </div>
+                                                </td>
+                                                <td>
+                                                    @if (budget.IsActive)
+                                                    {
+                                                        <span class="badge bg-success">Active</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-secondary">Inactive</span>
+                                                    }
+                                                </td>
+                                                <td>
+                                                    <div class="btn-group" role="group">
+                                                        <button class="btn btn-sm btn-outline-primary" @onclick="() => EditBudget(budget)">
+                                                            <i class="fas fa-edit"></i>
+                                                        </button>
+                                                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => ToggleBudgetStatus(budget)">
+                                                            <i class="fas fa-@(budget.IsActive ? "pause" : "play")"></i>
+                                                        </button>
+                                                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteBudget(budget)">
+                                                            <i class="fas fa-trash"></i>
+                                                        </button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="text-center py-5">
+                                <i class="fas fa-chart-pie fa-3x text-muted mb-3"></i>
+                                <h5 class="text-muted">No budgets found</h5>
+                                <p class="text-muted">Start by creating your first budget</p>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Budget Modal -->
+@if (showModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        @(editingBudget == null ? "Create Budget" : "Edit Budget")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="budgetForm" OnValidSubmit="SaveBudget">
+                        <DataAnnotationsValidator />
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Budget Name *</label>
+                                <InputText class="form-control" @bind-Value="budgetForm.Name" />
+                                <ValidationMessage For="@(() => budgetForm.Name)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Budget Amount *</label>
+                                <InputNumber class="form-control" @bind-Value="budgetForm.Amount" />
+                                <ValidationMessage For="@(() => budgetForm.Amount)" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="budgetForm.Description" />
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Category</label>
+                                <InputSelect class="form-select" @bind-Value="budgetForm.CategoryId">
+                                    <option value="">Overall Budget</option>
+                                    @foreach (var category in categories.Where(c => c.Type == CategoryType.Expense))
+                                    {
+                                        <option value="@category.Id">@category.Name</option>
+                                    }
+                                </InputSelect>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Period *</label>
+                                <InputSelect class="form-select" @bind-Value="budgetForm.Period" @onchange="OnPeriodChanged">
+                                    @foreach (BudgetPeriod period in Enum.GetValues<BudgetPeriod>())
+                                    {
+                                        <option value="@period">@period</option>
+                                    }
+                                </InputSelect>
+                                <ValidationMessage For="@(() => budgetForm.Period)" />
+                            </div>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Start Date *</label>
+                                <InputDate class="form-control" @bind-Value="budgetForm.StartDate" />
+                                <ValidationMessage For="@(() => budgetForm.StartDate)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">End Date *</label>
+                                <InputDate class="form-control" @bind-Value="budgetForm.EndDate" />
+                                <ValidationMessage For="@(() => budgetForm.EndDate)" />
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">
+                                @(editingBudget == null ? "Create Budget" : "Update Budget")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private bool showModal = false;
+    private List<Budget> budgets = new();
+    private List<Category> categories = new();
+    private Budget? editingBudget = null;
+    private BudgetForm budgetForm = new();
+    private decimal totalBudgetAmount;
+    private decimal totalSpentAmount;
+    private decimal remainingAmount;
+    private int activeBudgetsCount;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                budgets = (await BudgetRepository.GetByUserIdAsync(user.Id)).ToList();
+                categories = (await CategoryRepository.GetByUserIdAsync(user.Id)).ToList();
+                
+                CalculateSummary();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void CalculateSummary()
+    {
+        totalBudgetAmount = budgets.Where(b => b.IsActive).Sum(b => b.Amount);
+        totalSpentAmount = budgets.Where(b => b.IsActive).Sum(b => b.SpentAmount);
+        remainingAmount = totalBudgetAmount - totalSpentAmount;
+        activeBudgetsCount = budgets.Count(b => b.IsActive);
+    }
+
+    private void ShowAddBudgetModal()
+    {
+        editingBudget = null;
+        budgetForm = new BudgetForm
+        {
+            StartDate = DateTime.Now,
+            EndDate = DateTime.Now.AddMonths(1),
+            Period = BudgetPeriod.Monthly,
+            IsActive = true
+        };
+        showModal = true;
+    }
+
+    private void EditBudget(Budget budget)
+    {
+        editingBudget = budget;
+        budgetForm = new BudgetForm
+        {
+            Id = budget.Id,
+            Name = budget.Name,
+            Description = budget.Description,
+            Amount = budget.Amount,
+            Period = budget.Period,
+            StartDate = budget.StartDate,
+            EndDate = budget.EndDate,
+            CategoryId = budget.CategoryId,
+            IsActive = budget.IsActive
+        };
+        showModal = true;
+    }
+
+    private void OnPeriodChanged(ChangeEventArgs e)
+    {
+        if (Enum.TryParse<BudgetPeriod>(e.Value?.ToString(), out var period))
+        {
+            budgetForm.Period = period;
+            UpdateDateRange();
+        }
+    }
+
+    private void UpdateDateRange()
+    {
+        var startDate = budgetForm.StartDate;
+        budgetForm.EndDate = budgetForm.Period switch
+        {
+            BudgetPeriod.Weekly => startDate.AddDays(7),
+            BudgetPeriod.Monthly => startDate.AddMonths(1),
+            BudgetPeriod.Quarterly => startDate.AddMonths(3),
+            BudgetPeriod.Yearly => startDate.AddYears(1),
+            _ => startDate.AddMonths(1)
+        };
+    }
+
+    private async Task SaveBudget()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user == null) return;
+
+            if (editingBudget == null)
+            {
+                // Add new budget
+                var newBudget = new Budget
+                {
+                    Name = budgetForm.Name,
+                    Description = budgetForm.Description,
+                    Amount = budgetForm.Amount,
+                    Period = budgetForm.Period,
+                    StartDate = budgetForm.StartDate,
+                    EndDate = budgetForm.EndDate,
+                    CategoryId = budgetForm.CategoryId == 0 ? null : budgetForm.CategoryId,
+                    IsActive = budgetForm.IsActive,
+                    UserId = user.Id
+                };
+
+                await BudgetRepository.AddAsync(newBudget);
+            }
+            else
+            {
+                // Update existing budget
+                editingBudget.Name = budgetForm.Name;
+                editingBudget.Description = budgetForm.Description;
+                editingBudget.Amount = budgetForm.Amount;
+                editingBudget.Period = budgetForm.Period;
+                editingBudget.StartDate = budgetForm.StartDate;
+                editingBudget.EndDate = budgetForm.EndDate;
+                editingBudget.CategoryId = budgetForm.CategoryId == 0 ? null : budgetForm.CategoryId;
+                editingBudget.IsActive = budgetForm.IsActive;
+                editingBudget.UpdatedAt = DateTime.UtcNow;
+
+                await BudgetRepository.UpdateAsync(editingBudget);
+            }
+
+            await LoadData();
+            CloseModal();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving budget: {ex.Message}");
+        }
+    }
+
+    private async Task ToggleBudgetStatus(Budget budget)
+    {
+        try
+        {
+            budget.IsActive = !budget.IsActive;
+            budget.UpdatedAt = DateTime.UtcNow;
+            await BudgetRepository.UpdateAsync(budget);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error toggling budget status: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteBudget(Budget budget)
+    {
+        try
+        {
+            await BudgetRepository.DeleteAsync(budget);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error deleting budget: {ex.Message}");
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingBudget = null;
+        budgetForm = new();
+    }
+
+    public class BudgetForm
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public decimal Amount { get; set; }
+        public BudgetPeriod Period { get; set; }
+        public DateTime StartDate { get; set; } = DateTime.Now;
+        public DateTime EndDate { get; set; } = DateTime.Now.AddMonths(1);
+        public int? CategoryId { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

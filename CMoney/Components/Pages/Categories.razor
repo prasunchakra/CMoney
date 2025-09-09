@@ -1,0 +1,376 @@
+@page "/categories"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Interfaces
+@attribute [Authorize]
+@inject ICategoryRepository CategoryRepository
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Categories - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1>
+                    <i class="fas fa-tags me-2"></i>
+                    Categories
+                </h1>
+                <button class="btn btn-primary" @onclick="ShowAddCategoryModal">
+                    <i class="fas fa-plus me-2"></i>Add Category
+                </button>
+            </div>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Category Type Tabs -->
+        <ul class="nav nav-tabs mb-4" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(selectedType == null ? "active" : "")" 
+                        @onclick="() => FilterByType(null)">
+                    All Categories
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(selectedType == CategoryType.Income ? "active" : "")" 
+                        @onclick="() => FilterByType(CategoryType.Income)">
+                    <i class="fas fa-arrow-up text-success me-2"></i>Income
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(selectedType == CategoryType.Expense ? "active" : "")" 
+                        @onclick="() => FilterByType(CategoryType.Expense)">
+                    <i class="fas fa-arrow-down text-danger me-2"></i>Expenses
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(selectedType == CategoryType.Transfer ? "active" : "")" 
+                        @onclick="() => FilterByType(CategoryType.Transfer)">
+                    <i class="fas fa-exchange-alt text-info me-2"></i>Transfers
+                </button>
+            </li>
+        </ul>
+
+        <!-- Categories Grid -->
+        <div class="row">
+            @foreach (var category in filteredCategories)
+            {
+                <div class="col-lg-4 col-md-6 mb-4">
+                    <div class="card shadow h-100">
+                        <div class="card-body">
+                            <div class="d-flex justify-content-between align-items-start mb-3">
+                                <div class="d-flex align-items-center">
+                                    @if (!string.IsNullOrEmpty(category.Icon))
+                                    {
+                                        <i class="@category.Icon fa-2x me-3" style="color: @category.Color"></i>
+                                    }
+                                    else
+                                    {
+                                        <div class="rounded-circle d-flex align-items-center justify-content-center me-3" 
+                                             style="width: 40px; height: 40px; background-color: @category.Color; color: white;">
+                                            <i class="fas fa-tag"></i>
+                                        </div>
+                                    }
+                                    <div>
+                                        <h5 class="card-title mb-1">@category.Name</h5>
+                                        <span class="badge @GetTypeBadgeClass(category.Type)">@category.Type</span>
+                                    </div>
+                                </div>
+                                <div class="dropdown">
+                                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">
+                                        <i class="fas fa-ellipsis-v"></i>
+                                    </button>
+                                    <ul class="dropdown-menu">
+                                        <li><a class="dropdown-item" href="#" @onclick="() => EditCategory(category)"><i class="fas fa-edit me-2"></i>Edit</a></li>
+                                        <li><a class="dropdown-item" href="#" @onclick="() => ToggleCategoryStatus(category)"><i class="fas fa-@(category.IsActive ? "pause" : "play") me-2"></i>@(category.IsActive ? "Deactivate" : "Activate")</a></li>
+                                        @if (category.UserId != "system")
+                                        {
+                                            <li><hr class="dropdown-divider"></li>
+                                            <li><a class="dropdown-item text-danger" href="#" @onclick="() => DeleteCategory(category)"><i class="fas fa-trash me-2"></i>Delete</a></li>
+                                        }
+                                    </ul>
+                                </div>
+                            </div>
+                            
+                            @if (!string.IsNullOrEmpty(category.Description))
+                            {
+                                <p class="card-text text-muted">@category.Description</p>
+                            }
+
+                            <div class="d-flex justify-content-between align-items-center">
+                                <small class="text-muted">
+                                    Created: @category.CreatedAt.ToString("MMM dd, yyyy")
+                                </small>
+                                <span class="badge @(category.IsActive ? "bg-success" : "bg-secondary")">
+                                    @(category.IsActive ? "Active" : "Inactive")
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (!filteredCategories.Any())
+            {
+                <div class="col-12">
+                    <div class="text-center py-5">
+                        <i class="fas fa-tags fa-3x text-muted mb-3"></i>
+                        <h5 class="text-muted">No categories found</h5>
+                        <p class="text-muted">Start by adding your first category</p>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Add/Edit Category Modal -->
+@if (showModal)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">
+                        @(editingCategory == null ? "Add Category" : "Edit Category")
+                    </h5>
+                    <button type="button" class="btn-close" @onclick="CloseModal"></button>
+                </div>
+                <div class="modal-body">
+                    <EditForm Model="categoryForm" OnValidSubmit="SaveCategory">
+                        <DataAnnotationsValidator />
+                        <div class="mb-3">
+                            <label class="form-label">Category Name *</label>
+                            <InputText class="form-control" @bind-Value="categoryForm.Name" />
+                            <ValidationMessage For="@(() => categoryForm.Name)" />
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Description</label>
+                            <InputTextArea class="form-control" rows="3" @bind-Value="categoryForm.Description" />
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Type *</label>
+                                <InputSelect class="form-select" @bind-Value="categoryForm.Type">
+                                    <option value="@CategoryType.Income">Income</option>
+                                    <option value="@CategoryType.Expense">Expense</option>
+                                    <option value="@CategoryType.Transfer">Transfer</option>
+                                </InputSelect>
+                                <ValidationMessage For="@(() => categoryForm.Type)" />
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label">Color</label>
+                                <InputText class="form-control" type="color" @bind-Value="categoryForm.Color" />
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Icon (FontAwesome class)</label>
+                            <InputText class="form-control" placeholder="e.g., fas fa-utensils" @bind-Value="categoryForm.Icon" />
+                            <small class="form-text text-muted">Use FontAwesome icon classes (e.g., fas fa-utensils)</small>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-secondary" @onclick="CloseModal">Cancel</button>
+                            <button type="submit" class="btn btn-primary">
+                                @(editingCategory == null ? "Add Category" : "Update Category")
+                            </button>
+                        </div>
+                    </EditForm>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool isLoading = true;
+    private bool showModal = false;
+    private List<Category> categories = new();
+    private List<Category> filteredCategories = new();
+    private Category? editingCategory = null;
+    private CategoryForm categoryForm = new();
+    private CategoryType? selectedType = null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                categories = (await CategoryRepository.GetByUserIdAsync(user.Id)).ToList();
+                FilterByType(selectedType);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void FilterByType(CategoryType? type)
+    {
+        selectedType = type;
+        filteredCategories = type.HasValue 
+            ? categories.Where(c => c.Type == type.Value).ToList()
+            : categories.ToList();
+    }
+
+    private void ShowAddCategoryModal()
+    {
+        editingCategory = null;
+        categoryForm = new CategoryForm
+        {
+            Type = CategoryType.Expense,
+            Color = "#6c757d",
+            IsActive = true
+        };
+        showModal = true;
+    }
+
+    private void EditCategory(Category category)
+    {
+        editingCategory = category;
+        categoryForm = new CategoryForm
+        {
+            Id = category.Id,
+            Name = category.Name,
+            Description = category.Description,
+            Type = category.Type,
+            Color = category.Color ?? "#6c757d",
+            Icon = category.Icon,
+            IsActive = category.IsActive
+        };
+        showModal = true;
+    }
+
+    private async Task SaveCategory()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user == null) return;
+
+            if (editingCategory == null)
+            {
+                // Add new category
+                var newCategory = new Category
+                {
+                    Name = categoryForm.Name,
+                    Description = categoryForm.Description,
+                    Type = categoryForm.Type,
+                    Color = categoryForm.Color,
+                    Icon = categoryForm.Icon,
+                    IsActive = categoryForm.IsActive,
+                    UserId = user.Id
+                };
+
+                await CategoryRepository.AddAsync(newCategory);
+            }
+            else
+            {
+                // Update existing category
+                editingCategory.Name = categoryForm.Name;
+                editingCategory.Description = categoryForm.Description;
+                editingCategory.Type = categoryForm.Type;
+                editingCategory.Color = categoryForm.Color;
+                editingCategory.Icon = categoryForm.Icon;
+                editingCategory.IsActive = categoryForm.IsActive;
+                editingCategory.UpdatedAt = DateTime.UtcNow;
+
+                await CategoryRepository.UpdateAsync(editingCategory);
+            }
+
+            await LoadData();
+            CloseModal();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error saving category: {ex.Message}");
+        }
+    }
+
+    private async Task ToggleCategoryStatus(Category category)
+    {
+        try
+        {
+            category.IsActive = !category.IsActive;
+            category.UpdatedAt = DateTime.UtcNow;
+            await CategoryRepository.UpdateAsync(category);
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error toggling category status: {ex.Message}");
+        }
+    }
+
+    private async Task DeleteCategory(Category category)
+    {
+        try
+        {
+            // Only allow deletion of user-created categories
+            if (category.UserId != "system")
+            {
+                await CategoryRepository.DeleteAsync(category);
+                await LoadData();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error deleting category: {ex.Message}");
+        }
+    }
+
+    private void CloseModal()
+    {
+        showModal = false;
+        editingCategory = null;
+        categoryForm = new();
+    }
+
+    private string GetTypeBadgeClass(CategoryType type)
+    {
+        return type switch
+        {
+            CategoryType.Income => "bg-success",
+            CategoryType.Expense => "bg-danger",
+            CategoryType.Transfer => "bg-info",
+            _ => "bg-secondary"
+        };
+    }
+
+    public class CategoryForm
+    {
+        public int Id { get; set; }
+        public string Name { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public CategoryType Type { get; set; }
+        public string Color { get; set; } = "#6c757d";
+        public string? Icon { get; set; }
+        public bool IsActive { get; set; } = true;
+    }
+}

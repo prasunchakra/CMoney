@@ -1,0 +1,246 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Components.Authorization
+@using CMoney.Models
+@using CMoney.Services
+@attribute [Authorize]
+@inject IFinanceService FinanceService
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthenticationStateProvider
+
+<PageTitle>Dashboard - CMoney</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <h1 class="mb-4">
+                <i class="fas fa-tachometer-alt me-2"></i>
+                Dashboard
+            </h1>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    }
+    else
+    {
+        <!-- Financial Overview Cards -->
+        <div class="row mb-4">
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-primary shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                                    Total Balance
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @totalBalance.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-wallet fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-success shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                                    Monthly Income
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @monthlyIncome.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-arrow-up fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-danger shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-danger text-uppercase mb-1">
+                                    Monthly Expenses
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @monthlyExpenses.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-arrow-down fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-xl-3 col-md-6 mb-4">
+                <div class="card border-left-info shadow h-100 py-2">
+                    <div class="card-body">
+                        <div class="row no-gutters align-items-center">
+                            <div class="col mr-2">
+                                <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                                    Net Worth
+                                </div>
+                                <div class="h5 mb-0 font-weight-bold text-gray-800">
+                                    @netWorth.ToString("C")
+                                </div>
+                            </div>
+                            <div class="col-auto">
+                                <i class="fas fa-chart-line fa-2x text-gray-300"></i>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Recent Transactions and Budgets -->
+        <div class="row">
+            <div class="col-lg-8 mb-4">
+                <div class="card shadow">
+                    <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                        <h6 class="m-0 font-weight-bold text-primary">Recent Transactions</h6>
+                        <a href="/transactions" class="btn btn-primary btn-sm">
+                            <i class="fas fa-plus"></i> Add Transaction
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        @if (recentTransactions.Any())
+                        {
+                            <div class="table-responsive">
+                                <table class="table table-bordered" width="100%" cellspacing="0">
+                                    <thead>
+                                        <tr>
+                                            <th>Date</th>
+                                            <th>Description</th>
+                                            <th>Category</th>
+                                            <th>Amount</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        @foreach (var transaction in recentTransactions)
+                                        {
+                                            <tr>
+                                                <td>@transaction.Date.ToString("MMM dd")</td>
+                                                <td>@transaction.Description</td>
+                                                <td>
+                                                    <span class="badge" style="background-color: @transaction.Category.Color">
+                                                        @transaction.Category.Name
+                                                    </span>
+                                                </td>
+                                                <td class="@(transaction.Type == TransactionType.Income ? "text-success" : "text-danger")">
+                                                    @(transaction.Type == TransactionType.Income ? "+" : "-")@transaction.Amount.ToString("C")
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            </div>
+                        }
+                        else
+                        {
+                            <p class="text-muted">No transactions found. <a href="/transactions">Add your first transaction</a></p>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4 mb-4">
+                <div class="card shadow">
+                    <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                        <h6 class="m-0 font-weight-bold text-primary">Active Budgets</h6>
+                        <a href="/budgets" class="btn btn-primary btn-sm">
+                            <i class="fas fa-plus"></i> Add Budget
+                        </a>
+                    </div>
+                    <div class="card-body">
+                        @if (activeBudgets.Any())
+                        {
+                            @foreach (var budget in activeBudgets.Take(5))
+                            {
+                                <div class="mb-3">
+                                    <div class="d-flex justify-content-between">
+                                        <span class="font-weight-bold">@budget.Name</span>
+                                        <span class="text-muted">@budget.SpentAmount.ToString("C") / @budget.Amount.ToString("C")</span>
+                                    </div>
+                                    <div class="progress">
+                                        <div class="progress-bar @(budget.SpentAmount > budget.Amount ? "bg-danger" : "bg-success")" 
+                                             role="progressbar" 
+                                             style="width: @(budget.Amount > 0 ? (budget.SpentAmount / budget.Amount * 100) : 0)%">
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <p class="text-muted">No active budgets. <a href="/budgets">Create your first budget</a></p>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private bool isLoading = true;
+    private decimal totalBalance;
+    private decimal monthlyIncome;
+    private decimal monthlyExpenses;
+    private decimal netWorth;
+    private List<Transaction> recentTransactions = new();
+    private List<Budget> activeBudgets = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadDashboardData();
+    }
+
+    private async Task LoadDashboardData()
+    {
+        try
+        {
+            var authState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var user = await UserManager.GetUserAsync(authState.User);
+            if (user != null)
+            {
+                totalBalance = await FinanceService.GetTotalBalanceAsync(user.Id);
+                monthlyIncome = await FinanceService.GetMonthlyIncomeAsync(user.Id, DateTime.Now);
+                monthlyExpenses = await FinanceService.GetMonthlyExpensesAsync(user.Id, DateTime.Now);
+                netWorth = await FinanceService.GetNetWorthAsync(user.Id);
+                recentTransactions = (await FinanceService.GetRecentTransactionsAsync(user.Id, 10)).ToList();
+                activeBudgets = (await FinanceService.GetActiveBudgetsAsync(user.Id)).ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            // Log error
+            Console.WriteLine($"Error loading dashboard data: {ex.Message}");
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

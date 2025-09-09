@@ -1,0 +1,57 @@
+﻿<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="">
+            <i class="fas fa-wallet me-2"></i>CMoney
+        </a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">
+                <i class="fas fa-tachometer-alt me-2"></i> Dashboard
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="transactions">
+                <i class="fas fa-exchange-alt me-2"></i> Transactions
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="accounts">
+                <i class="fas fa-credit-card me-2"></i> Accounts
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="budgets">
+                <i class="fas fa-chart-pie me-2"></i> Budgets
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="categories">
+                <i class="fas fa-tags me-2"></i> Categories
+            </NavLink>
+        </div>
+
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="reports">
+                <i class="fas fa-chart-bar me-2"></i> Reports
+            </NavLink>
+        </div>
+
+        <hr class="my-2">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="identity/account/logout">
+                <i class="fas fa-sign-out-alt me-2"></i> Logout
+            </NavLink>
+        </div>
+    </nav>
+</div>
+
